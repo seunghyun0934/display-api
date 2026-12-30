@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "rewrites": [
+    {
+      "source": "/display",
+      "destination": "/api/display"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/display?health=1"
+    }
+  ]
+}

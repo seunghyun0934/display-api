@@ -1,0 +1,100 @@
+// api/display.js
+// GET /display?text=안녕하세요
+// Returns a PNG image encoded as Base64 in JSON.
+
+const { Resvg } = require("@resvg/resvg-js");
+
+function escapeXML(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&apos;"
+  })[char]);
+}
+
+function wrapText(text, maxChars = 22) {
+  const lines = [];
+  for (const sourceLine of String(text).split(/\r?\n/)) {
+    if (!sourceLine) {
+      lines.push("");
+      continue;
+    }
+
+    let line = "";
+    for (const char of Array.from(sourceLine)) {
+      if (Array.from(line).length >= maxChars) {
+        lines.push(line);
+        line = "";
+      }
+      line += char;
+    }
+    lines.push(line);
+  }
+  return lines.length ? lines : [""];
+}
+
+function createSvg(text) {
+  const lines = wrapText(text);
+  const width = 1200;
+  const fontSize = lines.length > 8 ? 42 : 56;
+  const lineHeight = Math.round(fontSize * 1.5);
+  const height = Math.max(675, 160 + lines.length * lineHeight);
+  const firstY = Math.round((height - lines.length * lineHeight) / 2 + fontSize);
+
+  const tspans = lines.map((line, index) =>
+    `<tspan x="${width / 2}" y="${firstY + index * lineHeight}">${escapeXML(line)}</tspan>`
+  ).join("");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+    <rect width="100%" height="100%" fill="#ffffff"/>
+    <text font-family="Arial, 'Noto Sans KR', sans-serif" font-size="${fontSize}" font-weight="600"
+      fill="#171717" text-anchor="middle">${tspans}</text>
+  </svg>`;
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "no-store");
+
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ ok: false, error: "Method Not Allowed" });
+  }
+
+  const url = new URL(req.url, `https://${req.headers.host || "localhost"}`);
+  if (url.pathname === "/health" || url.searchParams.get("health") === "1") {
+    return res.status(200).json({ ok: true, service: "DisplayAPI", output: "base64-png" });
+  }
+
+  const text = typeof req.query?.text === "string"
+    ? req.query.text
+    : url.searchParams.get("text") || "";
+
+  if (!text.trim()) {
+    return res.status(400).json({
+      ok: false,
+      error: "text 파라미터를 입력해주세요.",
+      example: "/display?text=안녕하세요"
+    });
+  }
+
+  try {
+    const svg = createSvg(text);
+    const png = new Resvg(svg, {
+      fitTo: { mode: "width", value: 1200 }
+    }).render().asPng();
+
+    return res.status(200).json({
+      ok: true,
+      mimeType: "image/png",
+      encoding: "base64",
+      base64: Buffer.from(png).toString("base64"),
+      dataUri: `data:image/png;base64,${Buffer.from(png).toString("base64")}`
+    });
+  } catch (error) {
+    console.error("DisplayAPI image generation failed:", error);
+    return res.status(500).json({ ok: false, error: "이미지 생성에 실패했습니다." });
+  }
+};

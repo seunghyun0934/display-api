@@ -3,6 +3,7 @@
 // Returns a PNG image encoded as Base64 in JSON.
 
 const { Resvg } = require("@resvg/resvg-js");
+const path = require("node:path");
 
 function escapeXML(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({
@@ -38,7 +39,7 @@ function wrapText(text, maxChars = 22) {
 function createSvg(text) {
   const lines = wrapText(text);
   const width = 1200;
-  const fontSize = lines.length > 8 ? 42 : 56;
+  const fontSize = (lines.length > 8 ? 42 : 56) * 1.5;
   const lineHeight = Math.round(fontSize * 1.5);
   const height = Math.max(675, 160 + lines.length * lineHeight);
   const firstY = Math.round((height - lines.length * lineHeight) / 2 + fontSize);
@@ -48,9 +49,17 @@ function createSvg(text) {
   ).join("");
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-    <rect width="100%" height="100%" fill="#ffffff"/>
-    <text font-family="Arial, 'Noto Sans KR', sans-serif" font-size="${fontSize}" font-weight="600"
-      fill="#171717" text-anchor="middle">${tspans}</text>
+    <defs>
+      <pattern id="watermark" width="300" height="110" patternUnits="userSpaceOnUse"
+        patternTransform="rotate(-30)">
+        <text x="20" y="70" font-family="'Noto Sans KR', sans-serif" font-size="40"
+          font-weight="400" fill="#ffee00" fill-opacity="0.6">TeamCloud</text>
+      </pattern>
+    </defs>
+    <rect width="100%" height="100%" fill="#000000"/>
+    <text font-family="'Black Han Sans', sans-serif" font-size="${fontSize}" font-weight="600"
+      fill="#ffffff" text-anchor="middle">${tspans}</text>
+    <rect width="100%" height="100%" fill="url(#watermark)"/>
   </svg>`;
 }
 
@@ -83,7 +92,13 @@ module.exports = async function handler(req, res) {
   try {
     const svg = createSvg(text);
     const png = new Resvg(svg, {
-      fitTo: { mode: "width", value: 1200 }
+      fitTo: { mode: "width", value: 1200 },
+      font: {
+        fontFiles: [
+          path.join(process.cwd(), "fonts", "BlackHanSans-Regular.ttf"),
+          path.join(process.cwd(), "fonts", "NotoSansKR-Regular.ttf"),
+        ]
+      }
     }).render().asPng();
 
     return res.status(200).json({

@@ -1,8 +1,9 @@
 // api/display.js
 // GET /display?text=안녕하세요
-// Returns a PNG image encoded as Base64 in JSON.
+// Uploads a PNG image to Vercel Blob and returns its URL in JSON.
 
 const { Resvg } = require("@resvg/resvg-js");
+const { put } = require("@vercel/blob");
 const path = require("node:path");
 
 function escapeXML(value) {
@@ -74,7 +75,7 @@ module.exports = async function handler(req, res) {
 
   const url = new URL(req.url, `https://${req.headers.host || "localhost"}`);
   if (url.pathname === "/health" || url.searchParams.get("health") === "1") {
-    return res.status(200).json({ ok: true, service: "DisplayAPI", output: "base64-png" });
+    return res.status(200).json({ ok: true, service: "DisplayAPI", output: "url" });
   }
 
   const text = typeof req.query?.text === "string"
@@ -101,15 +102,19 @@ module.exports = async function handler(req, res) {
       }
     }).render().asPng();
 
+    const blob = await put("display/image.png", Buffer.from(png), {
+      access: "public",
+      contentType: "image/png",
+      addRandomSuffix: true
+    });
+
     return res.status(200).json({
       ok: true,
       mimeType: "image/png",
-      encoding: "base64",
-      base64: Buffer.from(png).toString("base64"),
-      dataUri: `data:image/png;base64,${Buffer.from(png).toString("base64")}`
+      url: blob.url
     });
   } catch (error) {
-    console.error("DisplayAPI image generation failed:", error);
-    return res.status(500).json({ ok: false, error: "이미지 생성에 실패했습니다." });
+    console.error("DisplayAPI image generation or upload failed:", error);
+    return res.status(500).json({ ok: false, error: "이미지 생성 또는 업로드에 실패했습니다." });
   }
 };
